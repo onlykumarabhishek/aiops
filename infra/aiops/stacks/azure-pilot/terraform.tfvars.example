@@ -1,0 +1,18 @@
+# Example: Helios Retail "Checkout & Orders" pilot on Azure.
+subscription_id     = "00000000-0000-0000-0000-000000000000"
+location            = "westeurope"
+project             = "aiops"
+environment         = "pilot"
+workload            = "checkout-orders"
+notification_emails = ["sre-oncall@example.com"]
+latency_slo_ms      = 800
+monthly_budget      = 5000
+
+# RCA reasoning: "azure_openai" (in-account) or "mcp" (external Claude/OpenAI agent).
+rca_mode = "azure_openai"
+# mcp_endpoint = "https://mcp.example.com/rca"
+
+tags = {
+  CostCenter = "cloud-practice"
+  Owner      = "aiops-pilot"
+}

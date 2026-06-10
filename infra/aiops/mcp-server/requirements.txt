@@ -1,0 +1,2 @@
+# Reference server uses the Python standard library only (no third-party deps).
+# Swap in an MCP SDK and your LLM client for production.

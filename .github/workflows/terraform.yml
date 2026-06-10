@@ -1,0 +1,71 @@
+name: infra-ci
+
+on:
+  pull_request:
+    paths: ["infra/aiops/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/aiops/**", ".github/workflows/terraform.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aiops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.5"
+      - run: terraform fmt -recursive -check -diff
+      - name: validate all stacks
+        run: |
+          for d in stacks/*/; do
+            echo "== validate $d =="
+            terraform -chdir="$d" init -backend=false -input=false
+            terraform -chdir="$d" validate
+          done
+
+  tflint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aiops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: latest
+      - run: tflint --init
+      - run: tflint --recursive
+
+  checkov:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra/aiops
+          framework: terraform
+          quiet: true
+          soft_fail: false
+
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aiops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m py_compile lambdas/agentic_rca/*.py lambdas/llm_rca/*.py lambdas/llm_eval/*.py
+      - name: unit tests
+        run: |
+          pip install -r tests/requirements.txt
+          pytest tests -q -p no:cacheprovider --basetemp=$(mktemp -d)

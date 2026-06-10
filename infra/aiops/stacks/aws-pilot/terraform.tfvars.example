@@ -1,0 +1,36 @@
+# Example: Helios Retail "Checkout & Orders" pilot on AWS (Application Signals).
+region      = "eu-west-1"
+project     = "aiops"
+environment = "pilot"
+workload    = "checkout-orders"
+
+# Application Signals metrics ('Latency' is in milliseconds, matching latency_slo_ms).
+app_namespace       = "ApplicationSignals"
+latency_metric_name = "Latency"
+error_metric_name   = "Fault"
+metric_dimensions = {
+  Service = "checkout-orders"
+}
+latency_slo_ms        = 800
+error_count_threshold = 10
+
+# Reasoning engine: "bedrock" (in-account Claude) or "mcp" (external Claude/OpenAI agent).
+rca_mode         = "bedrock"
+bedrock_model_id = "anthropic.claude-3-5-sonnet-20240620-v1:0"
+# mcp_endpoint   = "https://mcp.example.com/rca"
+# mcp_secret_arn = "arn:aws:secretsmanager:eu-west-1:111122223333:secret:mcp-token-AbCdEf"
+
+# Keep auto-remediation OFF for a pilot; the runbook always requires human approval anyway.
+auto_remediate     = false
+automation_enabled = true
+# Required if auto_remediate = true — who may approve a remediation:
+approver_arns = ["arn:aws:iam::111122223333:role/sre-oncall"]
+
+notification_emails   = ["sre-oncall@example.com"]
+monthly_budget        = 5000
+cost_impact_threshold = 100
+
+tags = {
+  CostCenter = "cloud-practice"
+  Owner      = "aiops-pilot"
+}

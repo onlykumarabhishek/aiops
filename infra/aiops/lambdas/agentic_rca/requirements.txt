@@ -1,0 +1,2 @@
+# Runtime dependencies. boto3 is provided by the Lambda Python runtime, so no
+# third-party packages are required. MCP transport uses the standard library (urllib).

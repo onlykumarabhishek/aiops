@@ -1,0 +1,47 @@
+# Copy this file to terraform.tfvars and fill in all values before running terraform apply.
+# NEVER commit terraform.tfvars to source control — it contains secrets.
+
+aws_region   = "us-east-1"
+project_name = "expleo"
+environment  = "prod"
+
+# ── VPC ────────────────────────────────────────────────────────────────────────
+availability_zones   = ["us-east-1a", "us-east-1b"]
+vpc_cidr             = "10.0.0.0/16"
+public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
+private_subnet_cidrs = ["10.0.3.0/24", "10.0.4.0/24"]
+
+# ── ECS Fargate sizing ─────────────────────────────────────────────────────────
+container_cpu    = 512    # 0.5 vCPU
+container_memory = 1024   # 1 GB
+desired_count    = 1
+
+# ── RDS PostgreSQL ─────────────────────────────────────────────────────────────
+db_instance_class = "db.t3.micro"
+db_name           = "expleo"
+db_username       = "expleo_admin"
+db_password       = "CHANGE_ME_strong_password_here"   # min 8 chars, no @/"
+
+# ── App secrets ────────────────────────────────────────────────────────────────
+# Generate: openssl rand -base64 32
+nextauth_secret = "CHANGE_ME_nextauth_secret"
+
+# Generate: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+creds_encryption_key = "CHANGE_ME_64_hex_chars_aes256_key"
+
+# ── Seed admin user ────────────────────────────────────────────────────────────
+seed_admin_email    = "admin@expleo.cloud"
+seed_admin_password = "CHANGE_ME_admin_password"
+seed_admin_name     = "Platform Admin"
+seed_admin_org      = "Expleo Cloud"
+
+# ── HTTPS (optional) ───────────────────────────────────────────────────────────
+# Create an ACM certificate first, then paste its ARN here.
+# Leave blank to use HTTP only.
+# acm_certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+# ── Autoscaling ────────────────────────────────────────────────────────────────
+autoscaling_min_capacity  = 1
+autoscaling_max_capacity  = 4
+autoscaling_cpu_target    = 70
+autoscaling_memory_target = 75

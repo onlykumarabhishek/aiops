@@ -1,0 +1,68 @@
+schemaVersion: '0.3'
+description: |
+  AIOps remediation runbook — safely force a new deployment (rolling restart) of an ECS service
+  AFTER explicit human approval. Human-in-the-loop is enforced by the aws:approve step; no change
+  occurs without an approver. Designed to be invoked by the agentic RCA Lambda only when the
+  automation kill switch is 'enabled'.
+assumeRole: '{{ AutomationAssumeRole }}'
+parameters:
+  ClusterName:
+    type: String
+    description: ECS cluster name.
+  ServiceName:
+    type: String
+    description: ECS service to roll.
+  Approvers:
+    type: StringList
+    description: IAM users/roles permitted to approve this action.
+  ApprovalTopicArn:
+    type: String
+    description: SNS topic ARN used to send the approval request.
+  AutomationAssumeRole:
+    type: String
+    description: IAM role ARN assumed by SSM Automation.
+  Reason:
+    type: String
+    default: 'AIOps-suggested remediation'
+    description: RCA summary shown to approvers.
+mainSteps:
+  - name: HumanApproval
+    action: aws:approve
+    timeoutSeconds: 3600
+    onFailure: Abort
+    inputs:
+      NotificationArn: '{{ ApprovalTopicArn }}'
+      Message: 'AIOps proposes a rolling restart of {{ ServiceName }} on {{ ClusterName }}. Reason: {{ Reason }}'
+      MinRequiredApprovals: 1
+      Approvers: '{{ Approvers }}'
+  - name: ForceNewDeployment
+    action: aws:executeScript
+    onFailure: Abort
+    inputs:
+      Runtime: python3.11
+      Handler: handler
+      InputPayload:
+        ClusterName: '{{ ClusterName }}'
+        ServiceName: '{{ ServiceName }}'
+      Script: |
+        import boto3
+
+        def handler(events, context):
+            ecs = boto3.client('ecs')
+            resp = ecs.update_service(
+                cluster=events['ClusterName'],
+                service=events['ServiceName'],
+                forceNewDeployment=True,
+            )
+            svc = resp['service']
+            return {
+                'status': svc['status'],
+                'deploymentId': svc['deployments'][0]['id'],
+            }
+    outputs:
+      - Name: deploymentId
+        Selector: $.Payload.deploymentId
+        Type: String
+      - Name: status
+        Selector: $.Payload.status
+        Type: String

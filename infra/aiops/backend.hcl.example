@@ -1,0 +1,6 @@
+# Copy to backend.hcl and fill in, then:
+#   terraform init -backend-config=../../backend.hcl -backend-config="key=aiops/aws-pilot/terraform.tfstate"
+bucket         = "REPLACE-with-your-tfstate-bucket"
+region         = "eu-west-1"
+dynamodb_table = "REPLACE-with-your-lock-table"
+encrypt        = true

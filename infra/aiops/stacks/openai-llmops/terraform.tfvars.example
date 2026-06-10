@@ -1,0 +1,17 @@
+# Example: an OpenAI / Azure OpenAI RAG search app.
+region              = "eu-west-1"
+project             = "aiops"
+environment         = "pilot"
+workload            = "rag-search"
+notification_emails = ["genai-oncall@example.com"]
+latency_slo_ms      = 4000
+eval_pass_threshold = 0.9
+guardrail_mode      = "enforce"
+
+create_kms_key = true
+# kms_key_arn  = "arn:aws:kms:eu-west-1:111122223333:key/abcd..."
+
+tags = {
+  CostCenter = "cloud-practice"
+  Owner      = "llmops-pilot"
+}

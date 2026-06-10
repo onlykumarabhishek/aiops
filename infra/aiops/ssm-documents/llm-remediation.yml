@@ -1,0 +1,75 @@
+schemaVersion: '0.3'
+description: |
+  AIOps LLM remediation runbook — applies a safe, reversible LLMOps action AFTER human approval by
+  updating the application's configuration in SSM Parameter Store. Human-in-the-loop is enforced by
+  the aws:approve step. Supported actions: set_model_tier, enable_cache, rollback_prompt,
+  tighten_guardrail, throttle_route.
+assumeRole: '{{ AutomationAssumeRole }}'
+parameters:
+  Action:
+    type: String
+    description: One of set_model_tier | enable_cache | rollback_prompt | tighten_guardrail | throttle_route.
+  Value:
+    type: String
+    default: ''
+    description: New value for the action (e.g. model tier name or prompt version).
+  NamePrefix:
+    type: String
+  Approvers:
+    type: StringList
+  ApprovalTopicArn:
+    type: String
+  AutomationAssumeRole:
+    type: String
+  Reason:
+    type: String
+    default: 'AIOps LLM remediation'
+mainSteps:
+  - name: Approve
+    action: aws:approve
+    timeoutSeconds: 3600
+    onFailure: Abort
+    inputs:
+      NotificationArn: '{{ ApprovalTopicArn }}'
+      Message: 'Approve LLM remediation {{ Action }}={{ Value }}. Reason: {{ Reason }}'
+      MinRequiredApprovals: 1
+      Approvers: '{{ Approvers }}'
+  - name: ApplyConfig
+    action: aws:executeScript
+    onFailure: Abort
+    inputs:
+      Runtime: python3.11
+      Handler: handler
+      InputPayload:
+        Action: '{{ Action }}'
+        Value: '{{ Value }}'
+        NamePrefix: '{{ NamePrefix }}'
+      Script: |
+        import boto3
+
+        PARAM = {
+            'set_model_tier':    ('model_tier', None),
+            'enable_cache':      ('cache_enabled', 'true'),
+            'rollback_prompt':   ('active_prompt_version', None),
+            'tighten_guardrail': ('guardrail_mode', 'enforce_strict'),
+            'throttle_route':    ('route_throttle', None),
+        }
+
+        def handler(events, context):
+            action = events['Action']
+            value = events.get('Value', '')
+            prefix = events['NamePrefix']
+            if action not in PARAM:
+                raise ValueError('unknown action: ' + action)
+            name, default = PARAM[action]
+            new_value = value or default or 'true'
+            ssm = boto3.client('ssm')
+            ssm.put_parameter(
+                Name='/' + prefix + '/llmops/' + name,
+                Value=new_value, Type='String', Overwrite=True,
+            )
+            return {'updated': name, 'value': new_value}
+    outputs:
+      - Name: updated
+        Selector: $.Payload.updated
+        Type: String

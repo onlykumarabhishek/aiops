@@ -1,0 +1,696 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("viewer")
+  org          String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  cloudAccounts    CloudAccount[]
+  auditLogs        AuditLog[]
+  alertWebhooks    AlertWebhook[]
+  healingRules     HealingRule[]
+  remediationEvents RemediationEvent[]
+  incidents        Incident[]
+  budgetAlerts     BudgetAlert[]
+  driftRecords     DriftRecord[]
+  apiTokens        ApiToken[]
+  chatMessages     ChatMessage[]
+  assessments      CloudMaturityAssessment[]
+  schedulerJobs    SchedulerJob[]
+  securityFindings SecurityFinding[]
+  costRecommendations CostRecommendation[]
+  infraApprovals      InfraApproval[]
+  agentRuns            AgentRun[]
+  tcoProducts         TcoProduct[]
+  tcoScenarios        TcoScenario[]
+}
+
+model CloudAccount {
+  id           String   @id @default(cuid())
+  userId       String
+  orgId        String   @default("")
+  provider     String
+  name         String
+  accountId    String   @default("")
+  region       String   @default("")
+  status       String   @default("pending")
+  services     String   @default("[]")
+  credsEncrypted String
+  lastSync     String   @default("")
+  resourcesJson String  @default("{}")
+  liveDataJson  String  @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  auditLogs    AuditLog[]
+}
+
+model AlertWebhook {
+  id          String   @id @default(cuid())
+  userId      String
+  orgId        String   @default("")
+  name        String
+  type        String
+  urlEncrypted String
+  enabled     Boolean  @default(true)
+  lastTested  String?
+  lastTestOk  Boolean?
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model HealingRule {
+  id            String   @id @default(cuid())
+  userId        String
+  orgId        String   @default("")
+  name          String
+  condition     String
+  threshold     Float?
+  action        String
+  status        String   @default("active")
+  cooldownMins  Int      @default(10)
+  triggeredCount Int     @default(0)
+  lastTriggered String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  remediationEvents RemediationEvent[]
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  userId        String
+  orgId        String   @default("")
+  accountId     String?
+  action        String
+  resourceType  String
+  resourceId    String
+  region        String   @default("")
+  metadata      String   @default("{}")
+  ipAddress     String   @default("")
+  outcome       String   @default("success")
+  createdAt     DateTime @default(now())
+
+  // Tamper-evidence: HMAC of this entry chained to the previous entry's hash.
+  entryHash     String   @default("")
+  prevHash      String   @default("")
+
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cloudAccount  CloudAccount? @relation(fields: [accountId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([userId, outcome])
+}
+
+model RemediationEvent {
+  id            String   @id @default(cuid())
+  userId        String
+  orgId        String   @default("")
+  ruleId        String?
+  instanceId    String
+  instanceName  String
+  issue         String
+  action        String
+  outcome       String
+  detail        String
+  createdAt     DateTime @default(now())
+
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rule          HealingRule? @relation(fields: [ruleId], references: [id])
+}
+
+model Incident {
+  id          String   @id @default(cuid())
+  userId      String
+  orgId        String   @default("")
+  title       String
+  severity    String   @default("medium")
+  status      String   @default("open")
+  affected    String   @default("")
+  description String   @default("")
+  timeline    String   @default("[]")
+  resolvedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, severity])
+  @@index([userId, createdAt])
+}
+
+model BudgetAlert {
+  id           String   @id @default(cuid())
+  userId       String
+  orgId        String   @default("")
+  accountId    String?
+  name         String
+  provider     String   @default("all")
+  limitUsd     Float
+  currentUsd   Float    @default(0)
+  period       String   @default("monthly")
+  alertAt      Float    @default(80)
+  triggered    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snapshots    BudgetSnapshot[]
+
+  @@index([userId, triggered])
+}
+
+// Phase 3: spending snapshots for rolling anomaly detection
+model BudgetSnapshot {
+  id            String   @id @default(cuid())
+  budgetAlertId String
+  spendUsd      Float
+  periodLabel   String   @default("")  // e.g. "2025-03"
+  recordedAt    DateTime @default(now())
+
+  budget        BudgetAlert @relation(fields: [budgetAlertId], references: [id], onDelete: Cascade)
+
+  @@index([budgetAlertId, recordedAt])
+}
+
+model DriftRecord {
+  id           String   @id @default(cuid())
+  userId       String
+  orgId        String   @default("")
+  accountId    String
+  resourceId   String
+  resourceType String
+  resourceName String
+  expected     String   @default("{}")
+  actual       String   @default("{}")
+  driftFields  String   @default("[]")
+  status       String   @default("drifted")
+  detectedAt   DateTime @default(now())
+  resolvedAt   DateTime?
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, accountId, status])
+}
+
+model ApiToken {
+  id          String   @id @default(cuid())
+  userId      String
+  orgId        String   @default("")
+  name        String
+  tokenHash   String   @unique
+  lastUsed    DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  orgId        String   @default("")
+  role      String   @default("user")
+  content   String
+  data      String   @default("{}")
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model CloudMaturityAssessment {
+  id             String   @id @default(cuid())
+  userId         String
+  orgId        String   @default("")
+  clientName     String
+  projectCode    String   @default("")
+  provider       String
+  templateId     String
+  templateName   String
+  status         String   @default("pending")
+  overallScore   Float    @default(0)
+  overallLevel   String   @default("Initial")
+  domainScores   String   @default("{}")
+  executiveSummary String @default("")
+  recommendations String  @default("[]")
+  reportJson     String   @default("{}")
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  findings       AssessmentFinding[]
+
+  @@index([userId, status])
+  @@index([userId, provider])
+}
+
+model AssessmentFinding {
+  id             String   @id @default(cuid())
+  assessmentId   String
+  domain         String
+  checkId        String
+  checkName      String
+  severity       String   @default("medium")
+  status         String   @default("fail")
+  currentState   String   @default("")
+  expectedState  String   @default("")
+  recommendation String   @default("")
+  effort         String   @default("medium")
+  priority       Int      @default(0)
+  resourceIds    String   @default("[]")
+  createdAt      DateTime @default(now())
+
+  assessment     CloudMaturityAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@index([assessmentId, domain])
+  @@index([assessmentId, severity])
+}
+
+model SchedulerJob {
+  id          String    @id @default(cuid())
+  userId      String
+  orgId        String   @default("")
+  name        String
+  jobType     String
+  schedule    String
+  enabled     Boolean   @default(true)
+  lastRun     DateTime?
+  nextRun     DateTime?
+  lastStatus  String    @default("pending")
+  lastOutput  String    @default("")
+  config      String    @default("{}")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, enabled])
+  @@index([userId, jobType])
+}
+
+model SecurityFinding {
+  id          String    @id @default(cuid())
+  userId      String
+  orgId        String   @default("")
+  accountId   String    @default("")
+  provider    String
+  severity    String
+  category    String
+  checkId     String
+  title       String
+  description String    @default("")
+  resource    String    @default("")
+  region      String    @default("")
+  status      String    @default("open")
+  remediation String    @default("")
+  rawData     String    @default("{}")
+  detectedAt  DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, provider, severity])
+  @@index([userId, category])
+}
+
+model InfraApproval {
+  id            String   @id @default(cuid())
+  userId        String
+  orgId        String   @default("")
+  requestedBy   String   @default("")
+  intent        String
+  params        String   @default("{}")
+  description   String   @default("")
+  status        String   @default("pending")
+  reviewedBy    String?
+  reviewNote    String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+}
+
+model CostRecommendation {
+  id            String   @id @default(cuid())
+  userId        String
+  orgId        String   @default("")
+  accountId     String   @default("")
+  provider      String
+  category      String
+  title         String
+  description   String   @default("")
+  resourceId    String   @default("")
+  resourceType  String   @default("")
+  region        String   @default("")
+  monthlySaving Float    @default(0)
+  effort        String   @default("low")
+  status        String   @default("open")
+  metadata      String   @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, provider, category])
+}
+
+model AgentRun {
+  id          String      @id @default(cuid())
+  userId      String
+  orgId        String   @default("")
+  goal        String
+  status      String      @default("running")  // running | completed | failed | awaiting_approval
+  result      String      @default("")
+  errorMsg    String      @default("")
+  stepsJson   String      @default("[]")
+  maxSteps    Int         @default(15)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps       AgentStep[]
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+}
+
+model AgentStep {
+  id           String   @id @default(cuid())
+  runId        String
+  stepIndex    Int
+  type         String   @default("thought")  // thought | tool_call | observation | finish | error | awaiting_approval
+  content      String   @default("")
+  toolName     String   @default("")
+  toolParams   String   @default("{}")
+  toolResult   String   @default("")
+  approved     Boolean?
+  createdAt    DateTime @default(now())
+
+  run          AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, stepIndex])
+}
+
+model TcoProduct {
+  id          String   @id @default(cuid())
+  userId      String
+  orgId        String   @default("")
+  name        String
+  bu          String   @default("")
+  owner       String   @default("")
+  tier        String   @default("Tier-2")
+  host        String   @default("AWS")
+  stage       String   @default("Production")
+  users       Int      @default(0)
+  txn         Float    @default(0)
+  cloud       Float    @default(0)
+  lic         Float    @default(0)
+  sup         Float    @default(0)
+  ppl         Float    @default(0)
+  onp         Float    @default(0)
+  hid         Float    @default(0)
+  source      String   @default("manual")  // manual | derived
+  accountId   String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model TcoScenario {
+  id            String   @id @default(cuid())
+  userId        String
+  orgId        String   @default("")
+  name          String
+  currency      String   @default("USD")
+  wacc          Float    @default(0.10)
+  yoyJson       String   @default("{}")
+  committedJson String   @default("[]")
+  summaryJson   String   @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─── Horizon 2: IaC orchestration (stacks, runs, remote state) ───────────────
+// Org-aware from the start (orgId) to seed multi-tenancy. No Prisma relation to
+// User is declared (scalar userId/orgId + indexes) to avoid touching the User
+// model; referential scoping is enforced in query filters.
+
+model Stack {
+  id          String   @id @default(cuid())
+  orgId       String   @default("")
+  userId      String
+  name        String
+  provider    String   // aws | azure | gcp
+  description String   @default("")
+  terraform   String   @default("")   // current HCL for the stack
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId])
+  @@index([userId])
+}
+
+model StackRun {
+  id          String   @id @default(cuid())
+  stackId     String
+  orgId       String   @default("")
+  userId      String
+  type        String   // plan | apply | destroy
+  status      String   @default("queued") // queued|planning|awaiting_approval|applying|applied|failed|discarded
+  planSummary String   @default("")
+  policyResult String  @default("{}")
+  logs        String   @default("")
+  createdBy   String   @default("")
+  approvedBy  String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([stackId])
+  @@index([orgId])
+}
+
+model StateVersion {
+  id        String   @id @default(cuid())
+  stackId   String
+  orgId     String   @default("")
+  version   Int      @default(1)
+  state     String   @default("{}")   // serialized resources (the remote state)
+  lockId    String   @default("")     // non-empty when locked
+  lockedBy  String   @default("")
+  lockedAt  DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([stackId])
+  @@unique([stackId, version])
+}
+
+// ─── Horizon 3: IDP catalog, observability, CI/CD ────────────────────────────
+// Org-aware (orgId + userId scalars, no User relation) — consistent with H2.
+
+model CatalogEntry {
+  id          String   @id @default(cuid())
+  orgId       String   @default("")
+  userId      String
+  name        String
+  kind        String   @default("service") // service | library | resource | api
+  owner       String   @default("")
+  repo        String   @default("")
+  docsUrl     String   @default("")
+  onCall      String   @default("")
+  tier        String   @default("3")        // 1 (critical) .. 3
+  lifecycle   String   @default("production")
+  metadata    String   @default("{}")
+  scoreJson   String   @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId])
+  @@index([userId])
+}
+
+model ServiceTemplate {
+  id          String   @id @default(cuid())
+  orgId       String   @default("")
+  userId      String
+  slug        String
+  name        String
+  description String   @default("")
+  provider    String   @default("none")
+  paramsJson  String   @default("[]")
+  filesJson   String   @default("[]")
+  createdAt   DateTime @default(now())
+
+  @@index([orgId])
+}
+
+model ScaffoldRequest {
+  id          String   @id @default(cuid())
+  orgId       String   @default("")
+  userId      String
+  templateId  String
+  paramsJson  String   @default("{}")
+  outputJson  String   @default("[]")   // rendered files
+  stackId     String   @default("")     // linked IaC Stack, if created
+  status      String   @default("rendered")
+  createdAt   DateTime @default(now())
+
+  @@index([orgId])
+}
+
+model ServiceLevelObjective {
+  id          String   @id @default(cuid())
+  orgId       String   @default("")
+  userId      String
+  service     String
+  name        String
+  objective   Float    @default(99.9)   // target success %
+  windowDays  Int      @default(30)
+  sliSource   String   @default("")      // metric/query reference
+  lastSli     Float    @default(100)
+  lastEvaluated DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId])
+}
+
+model Pipeline {
+  id          String   @id @default(cuid())
+  orgId       String   @default("")
+  userId      String
+  name        String
+  provider    String   // github | gitlab | jenkins
+  repo        String   @default("")      // owner/repo or project id
+  environment String   @default("dev")
+  configJson  String   @default("{}")    // non-secret config (host, workflow id)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId])
+}
+
+model PipelineRun {
+  id          String   @id @default(cuid())
+  orgId       String   @default("")
+  pipelineId  String
+  externalId  String
+  name        String   @default("")
+  status      String   @default("unknown")
+  branch      String   @default("")
+  commit      String   @default("")
+  url         String   @default("")
+  durationSec Int      @default(0)
+  startedAt   DateTime?
+  recordedAt  DateTime @default(now())
+
+  @@index([pipelineId, recordedAt])
+}
+
+// ─── GenAI Ops / LLMOps: observability for LLM workloads ─────────────────────
+// Token/cost, latency, eval & guardrail telemetry across GenAI platforms
+// (OpenAI, Azure OpenAI, Anthropic Claude, Google Gemini). Org-aware (orgId +
+// userId scalars, no User relation) — consistent with H2/H3 models.
+
+model LlmCall {
+  id              String   @id @default(cuid())
+  orgId           String   @default("")
+  userId          String
+  provider        String   // openai | azure-openai | anthropic | google
+  model           String   // e.g. gpt-4o-mini, claude-3-5-sonnet
+  operation       String   @default("chat") // chat | completion | embedding | tool | agent
+  application     String   @default("")      // logical app / workload name
+  environment     String   @default("production")
+  promptTokens    Int      @default(0)
+  completionTokens Int     @default(0)
+  totalTokens     Int      @default(0)
+  costUsd         Float    @default(0)
+  latencyMs       Int      @default(0)
+  status          String   @default("success") // success | error | blocked
+  errorMessage    String   @default("")
+  // Guardrails (safety/quality gates)
+  guardrailBlocked Boolean @default(false)
+  guardrailReason  String  @default("")
+  // Quality eval score in [0,1] when an eval ran on this call
+  evalScore       Float?
+  // Prompt/version governance linkage (free-form key + version label)
+  promptKey       String   @default("")
+  promptVersion   String   @default("")
+  conversationId  String   @default("")
+  metadata        String   @default("{}")
+  createdAt       DateTime @default(now())
+
+  @@index([orgId])
+  @@index([userId, createdAt])
+  @@index([userId, provider])
+  @@index([userId, status])
+  @@index([userId, guardrailBlocked])
+}
+
+model PromptTemplate {
+  id            String   @id @default(cuid())
+  orgId         String   @default("")
+  userId        String
+  key           String   // stable identifier used by application code
+  name          String
+  description   String   @default("")
+  provider      String   @default("")  // optional target provider
+  model         String   @default("")  // optional target model
+  currentVersion Int     @default(1)
+  status        String   @default("active") // active | archived
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  versions      PromptVersion[]
+
+  @@index([orgId])
+  @@index([userId])
+}
+
+model PromptVersion {
+  id           String   @id @default(cuid())
+  templateId   String
+  orgId        String   @default("")
+  version      Int
+  content      String   @default("")
+  changelog    String   @default("")
+  createdBy    String   @default("")
+  createdAt    DateTime @default(now())
+
+  template     PromptTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, version])
+  @@index([templateId])
+}

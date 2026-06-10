@@ -1,0 +1,17 @@
+# Example: Helios Retail "Checkout & Orders" pilot on Google Cloud.
+project_id            = "my-gcp-project"
+region                = "europe-west1"
+name                  = "aiops-pilot"
+notification_emails   = ["sre-oncall@example.com"]
+error_count_threshold = 10
+monthly_budget        = 5000
+billing_account       = "" # set to "XXXXXX-XXXXXX-XXXXXX" to enable the billing budget
+
+# RCA reasoning: "vertex" (Gemini) or "mcp" (external Claude/OpenAI agent).
+rca_mode = "vertex"
+# mcp_endpoint = "https://mcp.example.com/rca"
+
+labels = {
+  cost_center = "cloud-practice"
+  owner       = "aiops-pilot"
+}

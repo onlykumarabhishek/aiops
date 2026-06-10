@@ -1,0 +1,45 @@
+# Human-in-the-loop remediation runbook (Cloud Workflows).
+# Creates a callback endpoint, waits for an approver to POST {"approved": true}, then acts.
+main:
+  params: [event]
+  steps:
+    - init:
+        assign:
+          - reason: '${default(map.get(event, "reason"), "AIOps-suggested remediation")}'
+    - create_callback:
+        call: events.create_callback_endpoint
+        args:
+          http_callback_method: "POST"
+        result: callback_details
+    - notify_approver:
+        call: sys.log
+        args:
+          severity: "WARNING"
+          text: '${"Approve remediation (" + reason + ") at " + callback_details.url}'
+    - await_approval:
+        try:
+          call: events.await_callback
+          args:
+            callback: callback_details
+            timeout: 3600
+          result: approval
+        except:
+          as: e
+          steps:
+            - timed_out:
+                return: "no-approval-timed-out"
+    - decide:
+        switch:
+          - condition: '${approval.http_request.body.approved == true}'
+            next: remediate
+        next: rejected
+    - remediate:
+        call: sys.log
+        args:
+          severity: "NOTICE"
+          text: "Approved - executing remediation."
+        next: done
+    - rejected:
+        return: "rejected"
+    - done:
+        return: "remediated"
